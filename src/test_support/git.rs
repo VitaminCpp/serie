@@ -96,7 +96,8 @@ impl<'a> GitRepository<'a> {
             .env("GIT_COMMITTER_EMAIL", &self.committer_email)
             .env("GIT_COMMITTER_DATE", datetime_str)
             .env("GIT_CONFIG_NOSYSTEM", "true")
-            .env("HOME", "/dev/null")
+            // Use the isolated test directory. Git for Windows cannot resolve /dev/null/.config.
+            .env("HOME", self.path)
             .output()
             .unwrap_or_else(|error| panic!("failed to execute git {}: {error}", args.join(" ")));
 
