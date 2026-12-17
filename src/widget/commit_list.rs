@@ -21,7 +21,7 @@ use crate::{
     config::UserListColumnType,
     git::{Commit, CommitHash, Head, Ref, RefKey},
     graph::GraphImageManager,
-    protocol::PreparedImage,
+    protocol::{ImageProtocol, PreparedImage},
     search::{SearchOptions, SearchTarget},
 };
 
@@ -841,6 +841,13 @@ impl CommitList<'_> {
             .for_each(|(i, commit_info)| {
                 let prepared_image = state.prepared_image(commit_info);
                 let max_graph_width = area.width.saturating_sub(1) as usize;
+                // Sixel erases and draws the entire cached row from its first cell.
+                // Truncating only the buffer cells would overwrite adjacent columns.
+                if matches!(self.ctx.image_protocol, ImageProtocol::Sixel { .. })
+                    && prepared_image.cells().len() > max_graph_width
+                {
+                    return;
+                }
                 let y = area.top() + i as u16;
                 for (x, image_cell) in prepared_image
                     .cells()
@@ -1252,7 +1259,6 @@ mod tests {
         git::Repository,
         graph::{calc_graph, CellWidthType, GraphImageWidthMode, GraphStyle},
         keybind::KeyBind,
-        protocol::ImageProtocol,
         view::ListRefreshViewContext,
         widget::ref_list::RefListState,
     };
@@ -1372,7 +1378,10 @@ mod tests {
         let subjects = ["first", "second"];
         for image_protocol in [
             ImageProtocol::Iterm2,
-            ImageProtocol::sixel(),
+            ImageProtocol::Sixel {
+                cell_width: 10,
+                cell_height: 20,
+            },
             ImageProtocol::Kitty,
             ImageProtocol::KittyUnicode { tmux: false },
             ImageProtocol::KittyUnicode { tmux: true },
@@ -1389,10 +1398,21 @@ mod tests {
                 });
                 let list = CommitList::new(ctx);
                 // Width 2 clips the image cells. Its escape sequence must not skip the next row.
-                for width in [2, 10] {
+                for width in [2, 3, 10] {
                     let area = Rect::new(0, 0, width, 2);
                     let mut before = Buffer::empty(area);
                     list.render_graph(&mut before, area, state);
+                    if matches!(image_protocol, ImageProtocol::Sixel { .. }) {
+                        // The two cached rows need two and four cells plus padding.
+                        for (y, columns) in [(0, 2), (1, 4)] {
+                            let symbol = before[(0, y)].symbol();
+                            if width <= columns {
+                                assert_eq!(symbol, " ");
+                            } else {
+                                assert!(symbol.contains(&format!("\x1b[{columns}X\x1bP")));
+                            }
+                        }
+                    }
                     let mut after = Buffer::empty(area);
                     list.render_graph(&mut after, area, state);
                     assert!(before.diff(&after).is_empty());
