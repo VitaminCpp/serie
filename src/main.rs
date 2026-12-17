@@ -93,12 +93,14 @@ enum ImageProtocolType {
     Iterm,
     Kitty,
     KittyUnicode,
+    Sixel,
 }
 
 impl From<Option<ImageProtocolType>> for protocol::ImageProtocol {
     fn from(protocol: Option<ImageProtocolType>) -> Self {
         match protocol {
             Some(ImageProtocolType::Auto) => protocol::auto_detect(),
+            Some(ImageProtocolType::Sixel) => protocol::ImageProtocol::sixel(),
             Some(ImageProtocolType::Iterm) => protocol::ImageProtocol::Iterm2,
             Some(ImageProtocolType::Kitty) => protocol::ImageProtocol::Kitty,
             Some(ImageProtocolType::KittyUnicode) => protocol::ImageProtocol::KittyUnicode {

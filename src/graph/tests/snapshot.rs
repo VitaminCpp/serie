@@ -100,7 +100,7 @@ fn render_graph_image(path: &Path, option: &GenerateGraphOption) -> image::RgbaI
                 graph::GraphImageWidthMode::Fixed,
                 &commit.commit_hash,
             );
-            image::load_from_memory(&graph_row_image.bytes).unwrap()
+            graph_row_image.image
         })
         .collect();
 

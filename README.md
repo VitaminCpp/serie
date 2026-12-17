@@ -38,15 +38,19 @@ For detailed usage, configuration, and advanced features, see [the full document
 
 - Git
 - Supported terminal emulator
-  - Refer to [Compatibility](https://lusingander.github.io/serie/getting-started/compatibility.html) for details.
+  - Refer to [Compatibility](docs/src/getting-started/compatibility.md) for details.
 
 ## Installation
 
-If you're using Cargo:
+To build this fork with Sixel support, run the following in the cloned repository:
 
+```sh
+cargo build --release --locked
 ```
-$ cargo install --locked serie
-```
+
+On Windows, run `.\target\release\serie.exe --protocol sixel` from the checkout.
+To install this fork on your PATH, use `cargo install --locked --path .`.
+The crates.io release does not include this fork's changes.
 
 For other download options, see [Installation](https://lusingander.github.io/serie/getting-started/installation.html).
 
@@ -73,7 +77,7 @@ Usage: serie [OPTIONS]
 Options:
   -C, --repo <PATH>               Directory to open [default: .]
   -n, --max-count <NUMBER>        Maximum number of commits to render
-  -p, --protocol <TYPE>           Image protocol to render graph [default: auto] [possible values: auto, iterm, kitty, kitty-unicode]
+  -p, --protocol <TYPE>           Image protocol to render graph [default: auto] [possible values: auto, iterm, kitty, kitty-unicode, sixel]
   -o, --order <TYPE>              Commit ordering algorithm [default: chrono] [possible values: chrono, topo]
   -g, --graph-width <TYPE>        Commit graph image cell width [default: auto] [possible values: auto, double, single]
   -s, --graph-style <TYPE>        Commit graph image edge style [default: rounded] [possible values: rounded, angular, curved]
@@ -120,11 +124,14 @@ For details on how to set commands, see [User Command](https://lusingander.githu
 
 These image protocols are supported:
 
+- Sixel (Windows Terminal 1.22 or later)
 - [Inline Images Protocol (iTerm2)](https://iterm2.com/documentation-images.html)
 - [Terminal graphics protocol (kitty)](https://sw.kovidgoyal.net/kitty/graphics-protocol/)
   - Supports both the existing graphics protocol mode and the [Unicode placeholder](https://sw.kovidgoyal.net/kitty/graphics-protocol/#unicode-placeholders) mode.
 
-For more information, see [Compatibility](https://lusingander.github.io/serie/getting-started/compatibility.html).
+In this fork, Windows Terminal is detected via `WT_SESSION`. Use `serie --protocol sixel` to select Sixel explicitly.
+
+For more information, see [Compatibility](docs/src/getting-started/compatibility.md).
 
 ### Partially supported environments
 
@@ -132,9 +139,8 @@ For more information, see [Compatibility](https://lusingander.github.io/serie/ge
 
 ### Unsupported environments
 
-- Sixel graphics is not supported.
 - Other terminal multiplexers (screen, Zellij, etc.) other than those listed in [Partially supported environments](#partially-supported-environments) are not supported.
-- Windows is not officially supported. Please refer to [the related issue](https://github.com/lusingander/serie/issues/147#issuecomment-4192875627).
+- Upstream Serie does not officially support Windows. Please refer to [the related issue](https://github.com/lusingander/serie/issues/147#issuecomment-4192875627).
 
 ## Screenshots
 

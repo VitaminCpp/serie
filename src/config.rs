@@ -450,6 +450,13 @@ mod tests {
     use super::*;
 
     #[test]
+    fn test_sixel_protocol() {
+        let config: OptionalConfig = toml::from_str(r#"core.option.protocol = "sixel""#).unwrap();
+        let config: Config = config.into();
+        assert_eq!(config.core.option.protocol, Some(ImageProtocolType::Sixel));
+    }
+
+    #[test]
     fn test_config_default() {
         let actual = Config::default();
         actual.validate().unwrap();

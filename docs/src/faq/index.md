@@ -2,7 +2,7 @@
 
 ## Why doesn't the graph display?
 
-Serie displays graphs using specific terminal graphics protocols (such as Kitty and iTerm2 inline images).
+Serie displays graphs using specific terminal graphics protocols (Sixel, Kitty or iTerm2 inline images).
 
 **If your terminal emulator doesn't support one of these protocols, Serie will not work — there is no fallback or workaround.**
 

@@ -1372,6 +1372,7 @@ mod tests {
         let subjects = ["first", "second"];
         for image_protocol in [
             ImageProtocol::Iterm2,
+            ImageProtocol::sixel(),
             ImageProtocol::Kitty,
             ImageProtocol::KittyUnicode { tmux: false },
             ImageProtocol::KittyUnicode { tmux: true },

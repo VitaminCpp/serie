@@ -4,7 +4,6 @@ use std::{
     borrow::Cow,
     fmt::{self, Debug, Formatter},
     hash::{Hash, Hasher},
-    io::Cursor,
     process,
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -127,7 +126,7 @@ impl<'a> GraphImageManager<'a> {
 }
 
 pub struct GraphRowImage {
-    pub bytes: Vec<u8>,
+    pub image: image::RgbaImage,
     pub cell_count: usize,
 }
 
@@ -135,8 +134,8 @@ impl Debug for GraphRowImage {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         write!(
             f,
-            "GraphRowImage {{ bytes: [{} bytes], cell_count: {} }}",
-            self.bytes.len(),
+            "GraphRowImage {{ image: {:?}, cell_count: {} }}",
+            self.image.dimensions(),
             self.cell_count
         )
     }
@@ -153,7 +152,7 @@ impl GraphRowImage {
             CellWidthType::Double => self.cell_count * 2,
             CellWidthType::Single => self.cell_count,
         };
-        image_protocol.prepare_image(&self.bytes, image_cell_width, image_id)
+        image_protocol.prepare_image(&self.image, image_cell_width, image_id)
     }
 }
 
@@ -715,10 +714,7 @@ pub fn calc_graph_row_image(
             drawing_pixels,
             graph_style,
         );
-        return GraphRowImage {
-            bytes: build_image(&image, image_width, image_height),
-            cell_count,
-        };
+        return GraphRowImage { image, cell_count };
     }
 
     let mut img_buf = image::ImageBuffer::new(image_width, image_height);
@@ -743,9 +739,10 @@ pub fn calc_graph_row_image(
         }
     }
 
-    let bytes = build_image(&img_buf, image_width, image_height);
-
-    GraphRowImage { bytes, cell_count }
+    GraphRowImage {
+        image: img_buf,
+        cell_count,
+    }
 }
 
 fn draw_background(
@@ -1063,20 +1060,6 @@ fn calc_curved_connection_drawing_pixels(
     pixels
 }
 
-fn build_image(img_buf: &[u8], image_width: u32, image_height: u32) -> Vec<u8> {
-    let mut bytes = Cursor::new(Vec::new());
-    image::write_buffer_with_format(
-        &mut bytes,
-        img_buf,
-        image_width,
-        image_height,
-        image::ColorType::Rgba8,
-        image::ImageFormat::Png,
-    )
-    .unwrap();
-    bytes.into_inner()
-}
-
 #[cfg(test)]
 mod tests {
     use std::path::Path;
@@ -1335,23 +1318,18 @@ mod tests {
             (vertical, right_connection.clone()),
             (short_connection, right_connection),
         ] {
-            let lower_image = image::load_from_memory(&render(&lower, &mut pixels).bytes)
-                .unwrap()
-                .to_rgba8();
-            let higher_image = image::load_from_memory(&render(&higher, &mut pixels).bytes)
-                .unwrap()
-                .to_rgba8();
+            let lower_image = render(&lower, &mut pixels).image;
+            let higher_image = render(&higher, &mut pixels).image;
             let lower_color = params.edge_color(lower[0].associated_line_pos_x);
             let higher_color = params.edge_color(higher[0].associated_line_pos_x);
             let mut edges = lower;
             edges.extend(higher);
             let combined = render(&edges, &mut pixels);
-            let combined_image = image::load_from_memory(&combined.bytes).unwrap().to_rgba8();
             let mut overlap_count = 0;
             for (x, y, pixel) in lower_image.enumerate_pixels() {
                 if *pixel == lower_color && *higher_image.get_pixel(x, y) == higher_color {
                     assert_eq!(
-                        *combined_image.get_pixel(x, y),
+                        *combined.image.get_pixel(x, y),
                         higher_color,
                         "higher lane must cover lower lane at ({x}, {y})"
                     );
@@ -1361,9 +1339,9 @@ mod tests {
             assert!(overlap_count > 0, "test lanes must overlap");
 
             edges.reverse();
-            assert_eq!(combined.bytes, render(&edges, &mut pixels).bytes);
+            assert_eq!(combined.image, render(&edges, &mut pixels).image);
             edges.rotate_left(1);
-            assert_eq!(combined.bytes, render(&edges, &mut pixels).bytes);
+            assert_eq!(combined.image, render(&edges, &mut pixels).image);
         }
     }
 
@@ -1416,7 +1394,7 @@ mod tests {
                     &mut DrawingPixels::new(&params),
                     style,
                 );
-                assert_eq!(cached.bytes, fresh.bytes);
+                assert_eq!(cached.image, fresh.image);
                 let cache = match style {
                     GraphStyle::Angular => &pixels.diagonal_connections,
                     GraphStyle::Curved => &pixels.curved_connections,
@@ -1457,8 +1435,8 @@ mod tests {
                 GraphStyle::Curved,
             );
             assert_eq!(rounded.cell_count, curved.cell_count);
-            let rounded = image::load_from_memory(&rounded.bytes).unwrap().to_rgba8();
-            let curved = image::load_from_memory(&curved.bytes).unwrap().to_rgba8();
+            let rounded = rounded.image;
+            let curved = curved.image;
             assert_eq!(rounded.dimensions(), curved.dimensions());
             assert!(curved.pixels().all(|pixel| matches!(pixel[3], 0 | 255)));
 
@@ -1509,8 +1487,8 @@ mod tests {
             let aliased = calc_graph_row_image(pos, 4, &edges, &params, &mut pixels, style);
             let aa = calc_graph_row_image(pos, 4, &edges, &aa_params, &mut aa_pixels, style);
             assert_eq!(aliased.cell_count, aa.cell_count);
-            let aliased = image::load_from_memory(&aliased.bytes).unwrap().to_rgba8();
-            let aa_image = image::load_from_memory(&aa.bytes).unwrap().to_rgba8();
+            let aliased = aliased.image;
+            let aa_image = aa.image;
             assert_eq!(aliased.dimensions(), aa_image.dimensions());
             assert!(aa_image.pixels().any(|p| p[3] > 0 && p[3] < 255));
             for y in [0, aa_image.height() - 1] {
@@ -1536,7 +1514,7 @@ mod tests {
         let params = ImageParams::new(&colors, CellWidthType::Double, true);
         let mut pixels = DrawingPixels::new(&params);
         let row = calc_graph_row_image(0, 1, &[], &params, &mut pixels, GraphStyle::Rounded);
-        let image = image::load_from_memory(&row.bytes).unwrap().to_rgba8();
+        let image = row.image;
         assert_eq!(*image.get_pixel(25, 25), params.edge_color(0));
         let outline = if params.circle_edge_color[3] == 0 {
             params.background_color
@@ -1634,9 +1612,8 @@ mod tests {
             image::ImageBuffer::new(image_width, image_height);
 
         for (i, graph_row_image) in graph_row_images.iter().enumerate() {
-            let image = image::load_from_memory(&graph_row_image.bytes).unwrap();
             let y = image_params.height as u32 * (rows_len - (i as u32) - 1);
-            img_buf.copy_from(&image, 0, y).unwrap();
+            img_buf.copy_from(&graph_row_image.image, 0, y).unwrap();
         }
 
         img_buf

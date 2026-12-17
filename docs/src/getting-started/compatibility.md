@@ -4,11 +4,25 @@
 
 These image protocols are supported:
 
+- Sixel (Windows Terminal 1.22 or later)
 - [Inline Images Protocol (iTerm2)](https://iterm2.com/documentation-images.html)
 - [Terminal graphics protocol (kitty)](https://sw.kovidgoyal.net/kitty/graphics-protocol/)
   - Supports both the existing graphics protocol mode and [the Unicode placeholder](https://sw.kovidgoyal.net/kitty/graphics-protocol/#unicode-placeholders) mode.
 
-The terminals on which each has been confirmed to work are listed below.
+### Sixel
+
+This fork selects Sixel automatically in Windows Terminal (`WT_SESSION`) outside tmux.
+To force it, run `serie --protocol sixel` in a Git repository or add this to your configuration file:
+
+```toml
+[core.option]
+protocol = "sixel"
+```
+
+Windows Terminal uses a fixed 10 × 20 pixel Sixel grid per text cell, including at different zoom levels.
+On other terminals, Serie uses the pixel dimensions reported by the operating system at startup, falling back to 10 × 20 when unavailable.
+If the cell size changes, restart Serie. Sixel supports up to 256 colors per row and binary transparency.
+Pixels with less than 50% opacity are transparent.
 
 ### Inline Images Protocol
 
@@ -38,6 +52,5 @@ Rendering using Unicode Placeholder is available by explicitly specifying `kitty
 
 ### Unsupported environments
 
-- Sixel graphics is not supported.
 - Other terminal multiplexers (screen, Zellij, etc.) other than those listed in [Partially supported environments](#partially-supported-environments) are not supported.
-- Windows is not officially supported. Please refer to [the related issue](https://github.com/lusingander/serie/issues/147#issuecomment-4192875627).
+- Upstream Serie does not officially support Windows. Please refer to [the related issue](https://github.com/lusingander/serie/issues/147#issuecomment-4192875627).
