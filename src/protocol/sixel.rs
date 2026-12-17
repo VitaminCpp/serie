@@ -7,7 +7,12 @@ use ratatui::crossterm::terminal;
 // See SixelParser::CellSizeForLevel in microsoft/terminal.
 const DEFAULT_CELL_SIZE: (u16, u16) = (10, 20);
 
-pub(super) fn cell_size() -> (u16, u16) {
+pub(super) fn cell_size(windows_terminal: bool) -> (u16, u16) {
+    // A WSL PTY can report physical pixels even though Windows Terminal
+    // interprets Sixel coordinates on its fixed virtual grid.
+    if windows_terminal {
+        return DEFAULT_CELL_SIZE;
+    }
     if let Ok(size) = terminal::window_size() {
         if size.columns > 0 && size.rows > 0 {
             let width = size.width / size.columns;

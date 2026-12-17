@@ -12,46 +12,50 @@ use ratatui::{
     style::{Color, Style},
 };
 
-// Prefer explicit terminal identifiers over WT_SESSION, which nested terminals can inherit.
-pub fn auto_detect() -> ImageProtocol {
-    if detect_kitty_graphics_protocol() {
-        if detect_tmux() {
-            ImageProtocol::KittyUnicode { tmux: true }
-        } else {
-            ImageProtocol::Kitty
-        }
-    } else if env::var("WT_SESSION").is_ok_and(|s| !s.is_empty())
-        && !detect_tmux()
-        && !env::var("TERM_PROGRAM")
-            .is_ok_and(|s| matches!(s.as_str(), "vscode" | "WezTerm" | "iTerm.app" | "rio"))
-    {
-        ImageProtocol::sixel()
-    } else {
-        ImageProtocol::Iterm2
+use crate::ImageProtocolType;
+
+impl From<Option<ImageProtocolType>> for ImageProtocol {
+    fn from(protocol: Option<ImageProtocolType>) -> Self {
+        resolve(protocol.unwrap_or(ImageProtocolType::Auto), |key| {
+            env::var(key).ok()
+        })
     }
 }
 
-fn detect_kitty_graphics_protocol() -> bool {
-    // kitty
-    // https://sw.kovidgoyal.net/kitty/glossary/#envvar-KITTY_WINDOW_ID
-    env::var("KITTY_WINDOW_ID").is_ok()
-    // ghostty
-    // https://ghostty.org/docs/help/terminfo
-    || env::var("TERM").ok().is_some_and(|t| t == "xterm-ghostty")
-    || env::var("GHOSTTY_RESOURCES_DIR").is_ok()
-    // rex
-    // TERM is xterm-rex only when its terminfo entry is installed
-    || env::var("TERM_PROGRAM").is_ok_and(|t| t == "rex")
-    || env::var("TERM").is_ok_and(|t| t == "xterm-rex")
+fn resolve(requested: ImageProtocolType, var: impl Fn(&str) -> Option<String>) -> ImageProtocol {
+    let term = var("TERM").unwrap_or_default();
+    let program = var("TERM_PROGRAM").unwrap_or_default();
+    let tmux =
+        var("TMUX").is_some_and(|s| !s.is_empty()) || term.starts_with("tmux") || program == "tmux";
+    let wt_session = var("WT_SESSION").is_some_and(|s| !s.is_empty());
+
+    // Prefer terminal-specific identifiers over WT_SESSION, which nested terminals can inherit.
+    let kitty = var("KITTY_WINDOW_ID").is_some()
+        || var("GHOSTTY_RESOURCES_DIR").is_some()
+        || matches!(term.as_str(), "xterm-ghostty" | "xterm-rex")
+        || program == "rex";
+    let windows_terminal = wt_session
+        && !tmux
+        && !matches!(program.as_str(), "vscode" | "WezTerm" | "iTerm.app" | "rio");
+
+    match requested {
+        ImageProtocolType::Auto if kitty && tmux => ImageProtocol::KittyUnicode { tmux },
+        ImageProtocolType::Auto if kitty => ImageProtocol::Kitty,
+        ImageProtocolType::Auto if !windows_terminal => ImageProtocol::Iterm2,
+        ImageProtocolType::Auto | ImageProtocolType::Sixel => {
+            let (cell_width, cell_height) = sixel::cell_size(wt_session);
+            ImageProtocol::Sixel {
+                cell_width,
+                cell_height,
+            }
+        }
+        ImageProtocolType::Iterm => ImageProtocol::Iterm2,
+        ImageProtocolType::Kitty => ImageProtocol::Kitty,
+        ImageProtocolType::KittyUnicode => ImageProtocol::KittyUnicode { tmux },
+    }
 }
 
-pub fn detect_tmux() -> bool {
-    env::var("TMUX").is_ok_and(|tmux| !tmux.is_empty())
-        || env::var("TERM").is_ok_and(|term| term.starts_with("tmux"))
-        || env::var("TERM_PROGRAM").is_ok_and(|term_program| term_program == "tmux")
-}
-
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ImageProtocol {
     Iterm2,
     Sixel { cell_width: u16, cell_height: u16 },
@@ -97,14 +101,6 @@ impl PreparedImage {
 }
 
 impl ImageProtocol {
-    pub fn sixel() -> Self {
-        let (cell_width, cell_height) = sixel::cell_size();
-        Self::Sixel {
-            cell_width,
-            cell_height,
-        }
-    }
-
     pub fn prepare_image(
         &self,
         image: &image::RgbaImage,
@@ -633,5 +629,110 @@ fn passthrough_escapes(tmux: bool) -> (&'static str, &'static str, &'static str)
         ("\x1bPtmux;", "\x1b\x1b", "\x1b\\")
     } else {
         ("", "\x1b", "")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn select(requested: ImageProtocolType, vars: &[(&str, &str)]) -> ImageProtocol {
+        resolve(requested, |key| {
+            vars.iter()
+                .find(|(name, _)| *name == key)
+                .map(|(_, value)| value.to_string())
+        })
+    }
+
+    #[test]
+    fn windows_terminal_uses_a_fixed_grid_for_auto_and_explicit_sixel() {
+        for requested in [ImageProtocolType::Auto, ImageProtocolType::Sixel] {
+            assert_eq!(
+                select(
+                    requested,
+                    &[("WT_SESSION", "session"), ("TERM", "xterm-256color")]
+                ),
+                ImageProtocol::Sixel {
+                    cell_width: 10,
+                    cell_height: 20
+                }
+            );
+        }
+    }
+
+    #[test]
+    fn auto_keeps_iterm_fallback_for_missing_or_inherited_sessions() {
+        let auto = ImageProtocolType::Auto;
+        assert_eq!(select(auto, &[]), ImageProtocol::Iterm2);
+        assert_eq!(select(auto, &[("WT_SESSION", "")]), ImageProtocol::Iterm2);
+        for program in ["vscode", "WezTerm", "iTerm.app", "rio"] {
+            assert_eq!(
+                select(
+                    auto,
+                    &[("WT_SESSION", "session"), ("TERM_PROGRAM", program)]
+                ),
+                ImageProtocol::Iterm2,
+                "{program}"
+            );
+        }
+    }
+
+    #[test]
+    fn kitty_identifiers_take_priority_over_an_inherited_session() {
+        for identifier in [
+            ("KITTY_WINDOW_ID", "1"),
+            ("TERM", "xterm-ghostty"),
+            ("GHOSTTY_RESOURCES_DIR", "/example"),
+            ("TERM", "xterm-rex"),
+            ("TERM_PROGRAM", "rex"),
+        ] {
+            assert_eq!(
+                select(
+                    ImageProtocolType::Auto,
+                    &[("WT_SESSION", "session"), identifier]
+                ),
+                ImageProtocol::Kitty,
+                "{identifier:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn tmux_preserves_kitty_passthrough_and_suppresses_auto_sixel() {
+        for tmux in [
+            ("TMUX", "socket"),
+            ("TERM", "tmux-256color"),
+            ("TERM_PROGRAM", "tmux"),
+        ] {
+            let wt = ("WT_SESSION", "session");
+            assert_eq!(
+                select(ImageProtocolType::Auto, &[wt, tmux]),
+                ImageProtocol::Iterm2
+            );
+            assert_eq!(
+                select(
+                    ImageProtocolType::Auto,
+                    &[wt, tmux, ("KITTY_WINDOW_ID", "1")]
+                ),
+                ImageProtocol::KittyUnicode { tmux: true }
+            );
+        }
+    }
+
+    #[test]
+    fn explicit_protocol_overrides_detection() {
+        let vars = [("WT_SESSION", "session")];
+        assert_eq!(
+            select(ImageProtocolType::Iterm, &vars),
+            ImageProtocol::Iterm2
+        );
+        assert_eq!(
+            select(ImageProtocolType::Kitty, &vars),
+            ImageProtocol::Kitty
+        );
+        assert_eq!(
+            select(ImageProtocolType::KittyUnicode, &vars),
+            ImageProtocol::KittyUnicode { tmux: false }
+        );
     }
 }

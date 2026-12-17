@@ -96,21 +96,6 @@ enum ImageProtocolType {
     Sixel,
 }
 
-impl From<Option<ImageProtocolType>> for protocol::ImageProtocol {
-    fn from(protocol: Option<ImageProtocolType>) -> Self {
-        match protocol {
-            Some(ImageProtocolType::Auto) => protocol::auto_detect(),
-            Some(ImageProtocolType::Sixel) => protocol::ImageProtocol::sixel(),
-            Some(ImageProtocolType::Iterm) => protocol::ImageProtocol::Iterm2,
-            Some(ImageProtocolType::Kitty) => protocol::ImageProtocol::Kitty,
-            Some(ImageProtocolType::KittyUnicode) => protocol::ImageProtocol::KittyUnicode {
-                tmux: protocol::detect_tmux(),
-            },
-            None => protocol::auto_detect(),
-        }
-    }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum, Deserialize)]
 #[serde(rename_all = "lowercase")]
 enum CommitOrderType {

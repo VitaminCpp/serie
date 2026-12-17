@@ -11,7 +11,8 @@ These image protocols are supported:
 
 ### Sixel
 
-This fork selects Sixel automatically in Windows Terminal (`WT_SESSION`) outside tmux.
+This fork selects Sixel automatically when `WT_SESSION` is nonempty outside tmux.
+Recognized Kitty-compatible terminals, VS Code, WezTerm, iTerm2 and Rio retain their own protocols even if they inherit `WT_SESSION`.
 To force it, run `serie --protocol sixel` in a Git repository or add this to your configuration file:
 
 ```toml
@@ -19,8 +20,9 @@ To force it, run `serie --protocol sixel` in a Git repository or add this to you
 protocol = "sixel"
 ```
 
-Windows Terminal uses a fixed 10 × 20 pixel Sixel grid per text cell, including at different zoom levels.
-On other terminals, Serie uses the pixel dimensions reported by the operating system at startup, falling back to 10 × 20 when unavailable.
+With a nonempty `WT_SESSION`, Sixel always uses Windows Terminal's fixed 10 × 20 pixel grid per cell, including under WSL and at different zoom levels.
+Without `WT_SESSION`, Serie uses the pixel dimensions reported by the operating system at startup, falling back to 10 × 20 when unavailable.
+If a graph row is too wide after resizing, Serie hides that row's image until it fits again to keep adjacent text visible.
 If the cell size changes, restart Serie. Sixel supports up to 256 colors per row and binary transparency.
 Pixels with less than 50% opacity are transparent.
 
